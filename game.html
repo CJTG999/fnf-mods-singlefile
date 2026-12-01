@@ -36,9 +36,21 @@
   }
   #error.active { display: flex; }
   #error a { color: #ff4e8a; }
+  #loading {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    color: #a4a4b2;
+    font: 15px/1.5 system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
 </style>
 </head>
 <body>
+<div id="loading">Loading game…</div>
 <iframe id="gameFrame" title="Friday Night Funkin' game" allow="autoplay; fullscreen; gamepad; pointer-lock" allowfullscreen></iframe>
 <div id="error">
   <div>
@@ -56,18 +68,23 @@
   const frame = document.getElementById("gameFrame");
   const errorEl = document.getElementById("error");
   const detail = document.getElementById("errorDetail");
+  const loading = document.getElementById("loading");
 
-  if (!game) {
-    detail.textContent = "Missing ?game= parameter.";
+  function showError(msg) {
+    detail.textContent = msg;
     errorEl.classList.add("active");
     frame.style.display = "none";
+    loading.style.display = "none";
+  }
+
+  if (!game) {
+    showError("Missing ?game= parameter.");
     return;
   }
 
-  // Build the target URL.
-  // - If the value already ends with .html (e.g. vslice.html), use it as-is.
-  // - Otherwise treat it as a folder name and append /index.html
-  //   (e.g. shaggy-4key → shaggy-4key/index.html)
+  // Determine relative path on the CDN
+  // - "vslice.html" stays as-is
+  // - "shaggy-4key" becomes "shaggy-4key/index.html"
   let relativePath;
   if (/\.html?$/i.test(game)) {
     relativePath = game;
@@ -75,18 +92,51 @@
     relativePath = game.replace(/\/+$/, "") + "/index.html";
   }
 
-  // Encode each path segment so spaces and special chars are safe
   const encoded = relativePath
     .split("/")
     .map(seg => encodeURIComponent(seg))
     .join("/");
 
-  const src = CDN_BASE + encoded;
-  document.title = "FNF – " + game;
-  frame.src = src;
+  const fetchUrl = CDN_BASE + encoded;
 
-  // Optional: try to go fullscreen when the page is opened in a new tab
-  // (browsers only allow this after a user gesture, so we listen for one click)
+  // The base URL that relative assets (./Funkin.js, assets/..., etc.) should resolve against
+  // e.g. https://cdn.jsdelivr.net/gh/CJTG999/fnf-mods@main/shaggy-4key/
+  const lastSlash = relativePath.lastIndexOf("/");
+  const dir = lastSlash === -1 ? "" : relativePath.slice(0, lastSlash + 1);
+  const baseHref = CDN_BASE + dir.split("/").map(seg => encodeURIComponent(seg)).join("/");
+
+  document.title = "FNF – " + game;
+
+  fetch(fetchUrl)
+    .then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status + " while fetching " + fetchUrl);
+      return r.text();
+    })
+    .then(html => {
+      // Inject a <base> tag so all relative URLs resolve to the correct CDN folder
+      // This is the key part that makes assets/scripts still work after we fetch + render locally
+      let modified = html;
+
+      if (/<base\b/i.test(modified)) {
+        // Replace existing base
+        modified = modified.replace(/<base\b[^>]*>/i, '<base href="' + baseHref + '">');
+      } else if (/<head[^>]*>/i.test(modified)) {
+        modified = modified.replace(/<head([^>]*)>/i, '<head$1><base href="' + baseHref + '">');
+      } else {
+        // Extremely broken HTML – just prepend
+        modified = '<base href="' + baseHref + '">' + modified;
+      }
+
+      // Render the fetched (and base-fixed) HTML inside the iframe via srcdoc
+      frame.srcdoc = modified;
+      loading.style.display = "none";
+    })
+    .catch(err => {
+      console.error(err);
+      showError(err.message || String(err));
+    });
+
+  // Optional fullscreen on first interaction when this is a top-level tab
   function tryFullscreen() {
     if (document.fullscreenElement) return;
     const el = document.documentElement;
@@ -94,7 +144,6 @@
       el.requestFullscreen().catch(() => {});
     }
   }
-  // Only auto-request when this page is the top-level window (new tab)
   if (window === window.top) {
     document.addEventListener("click", tryFullscreen, { once: true });
     document.addEventListener("keydown", tryFullscreen, { once: true });
