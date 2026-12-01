@@ -27,12 +27,12 @@ button{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:10
 <div class="note">Games run from this repository. Some games may take a little while to load. Use the close button to return to the library.</div>
 <section id="player" aria-label="Game player"><div class="playerbar"><button id="close" type="button">← Library</button><span id="playingTitle">Loading…</span><button id="newTab" type="button">Open in new tab ↗</button><button id="fullscreen" type="button">Fullscreen</button></div><iframe id="gameFrame" title="Friday Night Funkin' game" allow="autoplay; fullscreen; gamepad; pointer-lock" allowfullscreen></iframe></section>
 <script>
-const MANIFEST_URL = "https://cdn.jsdelivr.net/gh/CJTG999/fnf-mods-singlefile@main/mods-manifest.json";
+const MANIFEST_URL = "https://cdn.jsdelivr.net/gh/CJTG999/fnf-mods-singlefile@main/manifest.json";
 const grid = document.getElementById("grid"), search = document.getElementById("search");
 const count = document.getElementById("count"), player = document.getElementById("player");
 const frame = document.getElementById("gameFrame"), title = document.getElementById("playingTitle");
 let games = [], selectedPath = "";
-function safePath(path){return "https://cdn.jsdelivr.net/gh/CJTG999/fnf-mods-singlefile@main/"+path.split("/").map(encodeURIComponent).join("/");}
+function safePath(path){return path.split("/").map(encodeURIComponent).join("/");}
 function render(){
  const q=search.value.trim().toLowerCase();
  const shown=games.filter(g=>g.name.toLowerCase().includes(q)||g.path.toLowerCase().includes(q));
@@ -59,7 +59,7 @@ document.getElementById("vslice").addEventListener("click",()=>launch({name:"Ori
 search.addEventListener("input",render);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&player.classList.contains("active"))closePlayer();});
 fetch(MANIFEST_URL).then(r=>{if(!r.ok)throw new Error("Could not load manifest.json");return r.json();}).then(data=>{
- games=Array.isArray(data.mods)?data.mods.map(m=>({name:m.name,path:m.path})):[];
+ games=Array.isArray(data.games)?data.games:[];
  games.sort((a,b)=>a.name.localeCompare(b.name));render();
 }).catch(err=>{count.textContent="Library failed to load";grid.innerHTML='<div class="empty">Could not load manifest.json. Check that the file exists beside index.html.</div>';console.error(err);});
 </script>
